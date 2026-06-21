@@ -1,17 +1,25 @@
 "use client";
 
 import { useState } from "react";
+import ImageUploader from "./ImageUploader";
 
 interface PostFormProps {
   initialTitle?: string;
   initialContent?: string;
-  onSubmit: (title: string, content: string) => Promise<void>;
+  initialImages?: { id?: number; imageUrl: string }[];
+  onSubmit: (data: {
+    title: string;
+    content: string;
+    imageUrls: string[];
+    deleteImageIds?: number[];
+  }) => Promise<void>;
   submitLabel: string;
 }
 
 export default function PostForm({
   initialTitle = "",
   initialContent = "",
+  initialImages = [],
   onSubmit,
   submitLabel,
 }: PostFormProps) {
@@ -19,6 +27,10 @@ export default function PostForm({
   const [content, setContent] = useState(initialContent);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [uploadedImages, setUploadedImages] = useState<
+    { id?: number; imageUrl: string }[]
+  >(initialImages);
+  const [deletedImageIds, setDeletedImageIds] = useState<number[]>([]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -35,7 +47,16 @@ export default function PostForm({
 
     setLoading(true);
     try {
-      await onSubmit(title, content);
+      const imageUrls = uploadedImages
+        .filter((img) => !img.id)
+        .map((img) => img.imageUrl);
+
+      await onSubmit({
+        title,
+        content,
+        imageUrls,
+        deleteImageIds: deletedImageIds.length > 0 ? deletedImageIds : undefined,
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : "오류가 발생했습니다.");
     } finally {
@@ -84,6 +105,16 @@ export default function PostForm({
           placeholder="내용을 입력하세요"
         />
       </div>
+
+      <ImageUploader
+        existingImages={initialImages}
+        onImagesChange={(imgs) => {
+          setUploadedImages(imgs);
+        }}
+        onDeletedImageIds={(ids) =>
+          setDeletedImageIds((prev) => [...prev, ...ids])
+        }
+      />
 
       <button
         type="submit"

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/app/lib/prisma";
+import { deleteFile } from "@/app/lib/upload";
 
 export async function GET(
   request: Request,
@@ -21,6 +22,10 @@ export async function GET(
       include: {
         author: {
           select: { id: true, username: true },
+        },
+        images: {
+          select: { id: true, imageUrl: true },
+          orderBy: { id: "asc" },
         },
       },
     });
@@ -66,6 +71,7 @@ export async function PUT(
 
     const post = await prisma.post.findUnique({
       where: { id: postId },
+      include: { images: true },
     });
 
     if (!post) {
@@ -82,7 +88,7 @@ export async function PUT(
       );
     }
 
-    const { title, content } = await request.json();
+    const { title, content, imageUrls, deleteImageIds } = await request.json();
 
     if (!title || !content) {
       return NextResponse.json(
@@ -91,12 +97,36 @@ export async function PUT(
       );
     }
 
+    if (deleteImageIds?.length) {
+      const imagesToDelete = post.images.filter((img) =>
+        deleteImageIds.includes(img.id)
+      );
+      for (const img of imagesToDelete) {
+        await deleteFile(img.imageUrl);
+      }
+      await prisma.image.deleteMany({
+        where: { id: { in: deleteImageIds }, postId },
+      });
+    }
+
     const updated = await prisma.post.update({
       where: { id: postId },
-      data: { title, content },
+      data: {
+        title,
+        content,
+        images: imageUrls?.length
+          ? {
+              create: imageUrls.map((url: string) => ({ imageUrl: url })),
+            }
+          : undefined,
+      },
       include: {
         author: {
           select: { id: true, username: true },
+        },
+        images: {
+          select: { id: true, imageUrl: true },
+          orderBy: { id: "asc" },
         },
       },
     });
@@ -135,6 +165,7 @@ export async function DELETE(
 
     const post = await prisma.post.findUnique({
       where: { id: postId },
+      include: { images: true },
     });
 
     if (!post) {
@@ -149,6 +180,10 @@ export async function DELETE(
         { error: "게시글을 삭제할 권한이 없습니다." },
         { status: 403 }
       );
+    }
+
+    for (const image of post.images) {
+      await deleteFile(image.imageUrl);
     }
 
     await prisma.post.delete({

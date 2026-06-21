@@ -9,6 +9,9 @@ export async function GET() {
         author: {
           select: { id: true, username: true },
         },
+        images: {
+          select: { id: true, imageUrl: true },
+        },
       },
     });
 
@@ -24,7 +27,6 @@ export async function GET() {
 export async function POST(request: Request) {
   try {
     const userId = Number(request.headers.get("x-user-id"));
-    const username = request.headers.get("x-username");
 
     if (!userId) {
       return NextResponse.json(
@@ -33,7 +35,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const { title, content } = await request.json();
+    const { title, content, imageUrls } = await request.json();
 
     if (!title || !content) {
       return NextResponse.json(
@@ -47,10 +49,18 @@ export async function POST(request: Request) {
         title,
         content,
         authorId: userId,
+        images: imageUrls?.length
+          ? {
+              create: imageUrls.map((url: string) => ({ imageUrl: url })),
+            }
+          : undefined,
       },
       include: {
         author: {
           select: { id: true, username: true },
+        },
+        images: {
+          select: { id: true, imageUrl: true },
         },
       },
     });

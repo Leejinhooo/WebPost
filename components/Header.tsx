@@ -11,19 +11,23 @@ export default function Header() {
   );
 
   useEffect(() => {
-    const stored = localStorage.getItem("user");
-    if (stored) {
-      try {
+    try {
+      const stored = localStorage.getItem("user");
+      if (stored) {
         setUser(JSON.parse(stored));
-      } catch {
-        setUser(null);
       }
+    } catch {
+      setUser(null);
     }
   }, [pathname]);
 
   const handleLogout = () => {
-    localStorage.removeItem("token");
-    localStorage.removeItem("user");
+    try {
+      localStorage.removeItem("token");
+      localStorage.removeItem("user");
+    } catch {
+      // localStorage not available
+    }
     setUser(null);
     router.push("/");
     router.refresh();

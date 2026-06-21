@@ -4,6 +4,15 @@ import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { api, type Post } from "@/app/lib/api";
 
+function getUserFromStorage() {
+  try {
+    const stored = localStorage.getItem("user");
+    return stored ? JSON.parse(stored) : null;
+  } catch {
+    return null;
+  }
+}
+
 export default function PostDetailPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
@@ -12,27 +21,39 @@ export default function PostDetailPage() {
   const [user, setUser] = useState<{ id: number; username: string } | null>(
     null
   );
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+
+  console.log("[PostDetail] 렌더링, id:", id, "loading:", loading);
 
   useEffect(() => {
-    const stored = localStorage.getItem("user");
-    if (stored) {
-      try {
-        setUser(JSON.parse(stored));
-      } catch {
-        setUser(null);
-      }
-    }
+    setUser(getUserFromStorage());
   }, []);
 
   useEffect(() => {
+    const postId = Number(id);
+    if (isNaN(postId)) {
+      console.error("[PostDetail] 유효하지 않은 ID:", id);
+      alert("유효하지 않은 게시글 ID입니다.");
+      router.push("/posts");
+      return;
+    }
+
+    console.log("[PostDetail] API 호출 시작, id:", postId);
     api.posts
-      .get(Number(id))
-      .then(setPost)
-      .catch(() => {
+      .get(postId)
+      .then((data) => {
+        console.log("[PostDetail] 게시글 로드 성공:", data.title);
+        setPost(data);
+      })
+      .catch((err) => {
+        console.error("[PostDetail] 게시글 로드 실패:", err);
         alert("게시글을 찾을 수 없습니다.");
         router.push("/posts");
       })
-      .finally(() => setLoading(false));
+      .finally(() => {
+        console.log("[PostDetail] 로딩 상태 변경: false");
+        setLoading(false);
+      });
   }, [id, router]);
 
   const handleDelete = async () => {
@@ -57,6 +78,7 @@ export default function PostDetailPage() {
   if (!post) return null;
 
   const isAuthor = user?.id === post.authorId;
+  const images = post.images || [];
 
   return (
     <div className="mx-auto mt-8 max-w-2xl px-4">
@@ -84,6 +106,27 @@ export default function PostDetailPage() {
           )}
         </div>
 
+        {images.length > 0 && (
+          <div className="mb-8 grid grid-cols-2 gap-3 sm:grid-cols-3">
+            {images.map((img, i) => (
+              <button
+                key={img.id}
+                onClick={() => setLightboxIndex(i)}
+                className="group relative aspect-square overflow-hidden rounded-lg border border-gray-200 bg-gray-100"
+              >
+                <img
+                  src={img.imageUrl}
+                  alt={`image ${i + 1}`}
+                  className="h-full w-full object-cover transition-transform group-hover:scale-105"
+                  onError={(e) => {
+                    (e.target as HTMLImageElement).style.display = "none";
+                  }}
+                />
+              </button>
+            ))}
+          </div>
+        )}
+
         <div className="whitespace-pre-wrap text-gray-700 leading-relaxed">
           {post.content}
         </div>
@@ -103,6 +146,55 @@ export default function PostDetailPage() {
           >
             삭제
           </button>
+        </div>
+      )}
+
+      {lightboxIndex !== null && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
+          onClick={() => setLightboxIndex(null)}
+        >
+          <button
+            onClick={() => setLightboxIndex(null)}
+            className="absolute right-4 top-4 text-2xl text-white"
+          >
+            ✕
+          </button>
+
+          {lightboxIndex > 0 && (
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                setLightboxIndex(lightboxIndex - 1);
+              }}
+              className="absolute left-4 text-3xl text-white"
+            >
+              ‹
+            </button>
+          )}
+
+          <img
+            src={images[lightboxIndex].imageUrl}
+            alt={`full image ${lightboxIndex + 1}`}
+            className="max-h-full max-w-full rounded-lg object-contain"
+            onClick={(e) => e.stopPropagation()}
+          />
+
+          {lightboxIndex < images.length - 1 && (
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                setLightboxIndex(lightboxIndex + 1);
+              }}
+              className="absolute right-4 text-3xl text-white"
+            >
+              ›
+            </button>
+          )}
+
+          <div className="absolute bottom-4 text-sm text-white">
+            {lightboxIndex + 1} / {images.length}
+          </div>
         </div>
       )}
     </div>
